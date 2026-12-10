@@ -1,0 +1,194 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Bootstrap (se despliega UNA sola vez, a mano, desde la consola). Registra GitHub como proveedor OIDC y crea
+  el rol que asumen los workflows deploy.yml y destroy.yml, sin claves de acceso permanentes. No forma parte
+  de los seis stacks evaluados y deploy/destroy no lo modifican. Responsable: Integrante 1 (Mauricio Becerra).
+
+Parameters:
+  GitHubOwner:
+    Type: String
+    Default: MaoB08
+    Description: Usuario u organización dueña del repositorio.
+  GitHubRepo:
+    Type: String
+    Default: cloud-computing-examen
+  DeployEnvironment:
+    Type: String
+    Default: aws-despliegue
+    Description: Entorno de GitHub que usa deploy.yml.
+  DestroyEnvironment:
+    Type: String
+    Default: aws-destruccion
+    Description: Entorno de GitHub que usa destroy.yml.
+  NamingSuffix:
+    Type: String
+    Default: Mauricio-Becerra
+    AllowedPattern: "^[A-Za-z0-9-]+$"
+  BucketName:
+    Type: String
+    Default: mauricio-becerra-0192198
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Poner false solo si la cuenta ya tiene registrado token.actions.githubusercontent.com.
+
+Conditions:
+  CrearProveedor: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CrearProveedor
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+
+  GitHubActionsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "GitHubActions-Deploy-${NamingSuffix}"
+      Description: Rol que asumen los workflows del repositorio por OIDC.
+      MaxSessionDuration: 3600
+      # Política de confianza: solo los jobs de este repositorio que usan los entornos protegidos de GitHub.
+      # Cuando un job declara un entorno, el claim "sub" del token es repo:<dueño>/<repo>:environment:<entorno>.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - CrearProveedor
+                - !Ref GitHubOidcProvider
+                - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub:
+                  - !Sub "repo:${GitHubOwner}/${GitHubRepo}:environment:${DeployEnvironment}"
+                  - !Sub "repo:${GitHubOwner}/${GitHubRepo}:environment:${DestroyEnvironment}"
+      Policies:
+        - PolicyName: DesplegarStacksDelProyecto
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: StacksDelProyecto
+                Effect: Allow
+                Action: "cloudformation:*"
+                Resource: !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/*-${NamingSuffix}/*"
+              - Sid: ConsultasCloudFormation
+                Effect: Allow
+                Action:
+                  - cloudformation:ValidateTemplate
+                  - cloudformation:ListStacks
+                  - cloudformation:DescribeStacks
+                  - cloudformation:GetTemplateSummary
+                Resource: "*"
+              # Red, instancias, balanceo y escalado. Estas APIs no admiten restringir por nombre en la creación;
+              # se limitan a la región del proyecto.
+              - Sid: ComputoYRed
+                Effect: Allow
+                Action:
+                  - "ec2:*"
+                  - "elasticloadbalancing:*"
+                  - "autoscaling:*"
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: !Ref AWS::Region
+              - Sid: BucketDelProyecto
+                Effect: Allow
+                Action: "s3:*"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::${BucketName}"
+                  - !Sub "arn:${AWS::Partition}:s3:::${BucketName}/*"
+              - Sid: RolesDelProyecto
+                Effect: Allow
+                Action:
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:GetRole
+                  - iam:UpdateRole
+                  - iam:TagRole
+                  - iam:UntagRole
+                  - iam:PassRole
+                  - iam:AttachRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:PutRolePolicy
+                  - iam:GetRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:ListRolePolicies
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListInstanceProfilesForRole
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/Role-*-${NamingSuffix}"
+              - Sid: PoliticasDelProyecto
+                Effect: Allow
+                Action:
+                  - iam:CreatePolicy
+                  - iam:DeletePolicy
+                  - iam:GetPolicy
+                  - iam:GetPolicyVersion
+                  - iam:ListPolicyVersions
+                  - iam:CreatePolicyVersion
+                  - iam:DeletePolicyVersion
+                  - iam:TagPolicy
+                  - iam:UntagPolicy
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/Policy-*-${NamingSuffix}"
+              - Sid: InstanceProfilesDelProyecto
+                Effect: Allow
+                Action:
+                  - iam:CreateInstanceProfile
+                  - iam:DeleteInstanceProfile
+                  - iam:GetInstanceProfile
+                  - iam:AddRoleToInstanceProfile
+                  - iam:RemoveRoleFromInstanceProfile
+                  - iam:TagInstanceProfile
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/InstanceProfile-*-${NamingSuffix}"
+              # En una cuenta nueva, el primer ASG y el primer ALB crean sus roles vinculados al servicio.
+              - Sid: RolesVinculadosAServicios
+                Effect: Allow
+                Action: iam:CreateServiceLinkedRole
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    iam:AWSServiceName:
+                      - autoscaling.amazonaws.com
+                      - elasticloadbalancing.amazonaws.com
+              - Sid: LambdaDeAutomation
+                Effect: Allow
+                Action: "lambda:*"
+                Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:LT-Updater-${NamingSuffix}"
+              - Sid: LogsDeLaLambda
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:DeleteLogGroup
+                  - logs:PutRetentionPolicy
+                  - logs:DeleteRetentionPolicy
+                  - logs:TagResource
+                  - logs:UntagResource
+                  - logs:ListTagsForResource
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/LT-Updater-${NamingSuffix}*"
+              - Sid: ConsultarLogGroups
+                Effect: Allow
+                Action: logs:DescribeLogGroups
+                Resource: "*"
+              - Sid: AmiDeAmazonLinux
+                Effect: Allow
+                Action: [ssm:GetParameter, ssm:GetParameters]
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/ami-amazon-linux-latest/*"
+              # Evita que el workflow pueda modificarse a sí mismo y ampliar sus propios permisos.
+              - Sid: NoModificarEsteRol
+                Effect: Deny
+                Action: "iam:*"
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/GitHubActions-Deploy-${NamingSuffix}"
+
+Outputs:
+  RoleArn:
+    Description: Copiar este valor en GitHub como variable del repositorio AWS_ROLE_ARN
+    Value: !GetAtt GitHubActionsRole.Arn
+  TrustedSubjects:
+    Description: Identidades de GitHub que pueden asumir el rol
+    Value: !Sub "repo:${GitHubOwner}/${GitHubRepo}:environment:${DeployEnvironment} | repo:${GitHubOwner}/${GitHubRepo}:environment:${DestroyEnvironment}"
