@@ -1,13 +1,13 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Stack 5 - Balanceo y Escalabilidad. Application Load Balancer, Target Group, Launch Template (versión 1),
-  Auto Scaling Group en dos zonas de disponibilidad y Warm Pool. Las instancias despliegan la aplicación
+  Stack 5 - Balanceo y Escalabilidad. Application Load Balancer, Target Group, Launch Template (version 1),
+  Auto Scaling Group en dos zonas de disponibilidad y Warm Pool. Las instancias despliegan la aplicacion
   desde S3 con UserData. Responsable: Integrante 2 (Ivan Amaya).
 
 Parameters:
   NamingSuffix:
     Type: String
-    Default: Mauricio-Becerra
+    Default: Mauricio-Becerra-Ivan-Amaya
     AllowedPattern: "^[A-Za-z0-9-]+$"
     Description: Nombre y apellido usados en los nombres de recursos e Imports.
   InstanceType:

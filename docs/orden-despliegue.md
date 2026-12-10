@@ -7,13 +7,13 @@ La verificación se hizo con `scripts/check-references.py` y cfn-lint sobre los 
 
 | # | Stack | Template | Responsable | Capacidad requerida |
 |---|---|---|---|---|
-| 0 | `Network-Mauricio-Becerra` | `network.yml` | Integrante 1 | — |
-| 1 | `S3-Mauricio-Becerra` | `s3.yml` | Integrante 1 | — |
-| 2 | `IAM-Mauricio-Becerra` | `iam.yml` | Integrante 1 | `CAPABILITY_NAMED_IAM` |
-| 3 | `SecurityGroups-Mauricio-Becerra` | `security.yml` | Integrante 1 | — |
-| 4 | `EC2-Mauricio-Becerra` | `ec2.yml` | Integrante 2 | — |
-| 5 | `ALB-ASG-Mauricio-Becerra` | `alb-asg.yml` | Integrante 2 | — |
-| 6 | `Automation-Mauricio-Becerra` | `automation.yml` | Integrante 2 | `CAPABILITY_NAMED_IAM` |
+| 0 | `Network-Mauricio-Becerra-Ivan-Amaya` | `network.yml` | Integrante 1 | — |
+| 1 | `S3-Mauricio-Becerra-Ivan-Amaya` | `s3.yml` | Integrante 1 | — |
+| 2 | `IAM-Mauricio-Becerra-Ivan-Amaya` | `iam.yml` | Integrante 1 | `CAPABILITY_NAMED_IAM` |
+| 3 | `SecurityGroups-Mauricio-Becerra-Ivan-Amaya` | `security.yml` | Integrante 1 | — |
+| 4 | `EC2-Mauricio-Becerra-Ivan-Amaya` | `ec2.yml` | Integrante 2 | — |
+| 5 | `ALB-ASG-Mauricio-Becerra-Ivan-Amaya` | `alb-asg.yml` | Integrante 2 | — |
+| 6 | `Automation-Mauricio-Becerra-Ivan-Amaya` | `automation.yml` | Integrante 2 | `CAPABILITY_NAMED_IAM` |
 
 `CAPABILITY_NAMED_IAM` es obligatoria en los stacks que crean roles o políticas IAM con nombre propio.
 
@@ -44,7 +44,7 @@ Ningún stack importa un valor de un stack posterior en el orden de despliegue.
 
 | Parámetro | Valor | Stacks |
 |---|---|---|
-| `NamingSuffix` | `Mauricio-Becerra` | todos |
+| `NamingSuffix` | `Mauricio-Becerra-Ivan-Amaya` | todos |
 | `BucketName` | `mauricio-becerra-0192198` | Network, S3 |
 | `InstanceType` | `t3.micro` | EC2, ALB-ASG |
 | `LatestAmiId` | `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64` | EC2, ALB-ASG |

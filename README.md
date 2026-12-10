@@ -32,13 +32,13 @@ cloud-computing-examen/
 
 | # | Stack | Plantilla | Responsable |
 |---|---|---|---|
-| 0 | Network-Mauricio-Becerra | `templates/network.yml` | Integrante 1 |
-| 1 | S3-Mauricio-Becerra | `templates/s3.yml` | Integrante 1 |
-| 2 | IAM-Mauricio-Becerra | `templates/iam.yml` | Integrante 1 |
-| 3 | SecurityGroups-Mauricio-Becerra | `templates/security.yml` | Integrante 1 |
-| 4 | EC2-Mauricio-Becerra | `templates/ec2.yml` | Integrante 2 |
-| 5 | ALB-ASG-Mauricio-Becerra | `templates/alb-asg.yml` | Integrante 2 |
-| 6 | Automation-Mauricio-Becerra | `templates/automation.yml` | Integrante 2 |
+| 0 | Network-Mauricio-Becerra-Ivan-Amaya | `templates/network.yml` | Integrante 1 |
+| 1 | S3-Mauricio-Becerra-Ivan-Amaya | `templates/s3.yml` | Integrante 1 |
+| 2 | IAM-Mauricio-Becerra-Ivan-Amaya | `templates/iam.yml` | Integrante 1 |
+| 3 | SecurityGroups-Mauricio-Becerra-Ivan-Amaya | `templates/security.yml` | Integrante 1 |
+| 4 | EC2-Mauricio-Becerra-Ivan-Amaya | `templates/ec2.yml` | Integrante 2 |
+| 5 | ALB-ASG-Mauricio-Becerra-Ivan-Amaya | `templates/alb-asg.yml` | Integrante 2 |
+| 6 | Automation-Mauricio-Becerra-Ivan-Amaya | `templates/automation.yml` | Integrante 2 |
 
 La destrucción se hace en orden inverso (6 → 0), vaciando el bucket antes de eliminar el stack de S3.
 

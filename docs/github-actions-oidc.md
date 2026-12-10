@@ -15,12 +15,12 @@ Template: `bootstrap/github-oidc.yml`. Se despliega a mano y **no** lo tocan `de
 2. **Upload a template file** → elegir `bootstrap\github-oidc.yml` → **Next**.
 3. **Stack name:** `Bootstrap-GitHubOIDC`.
 4. Parámetros: dejar los valores por defecto (`MaoB08`, `cloud-computing-examen`, `aws-despliegue`,
-   `aws-destruccion`, `Mauricio-Becerra`, `mauricio-becerra-0192198`, `CreateOidcProvider = true`) → **Next**.
+   `aws-destruccion`, `Mauricio-Becerra-Ivan-Amaya`, `mauricio-becerra-0192198`, `CreateOidcProvider = true`) → **Next**.
 5. En la página de opciones no cambiar nada → **Next**.
 6. Al final, marcar **I acknowledge that AWS CloudFormation might create IAM resources with custom names** →
    **Submit**.
 7. Esperar `CREATE_COMPLETE` → pestaña **Outputs** → copiar el valor de **RoleArn**
-   (`arn:aws:iam::<cuenta>:role/GitHubActions-Deploy-Mauricio-Becerra`).
+   (`arn:aws:iam::<cuenta>:role/GitHubActions-Deploy-Mauricio-Becerra-Ivan-Amaya`).
 8. 📸 `aws-00-bootstrap-oidc.png` (stack creado y Outputs; tapar el número de cuenta si se publica).
 
 Si falla con *"Provider with url https://token.actions.githubusercontent.com already exists"*, eliminar el
@@ -65,7 +65,7 @@ lo aprueba Ivan, y al revés. La restricción de ramas hace que AWS solo pueda r
 
 **Destroy**:
 
-1. **Actions → Destroy → Run workflow** → rama `main` → escribir `DESTRUIR-Mauricio-Becerra` → **Run workflow**.
+1. **Actions → Destroy → Run workflow** → rama `main` → escribir `DESTRUIR-Mauricio-Becerra-Ivan-Amaya` → **Run workflow**.
 2. El otro integrante aprueba el entorno `aws-destruccion`.
 3. El último Step lista los recursos que quedan; si alguno no es cero, el workflow termina en rojo.
 

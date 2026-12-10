@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmacion:
-        description: "Para confirmar, escribe exactamente: DESTRUIR-Mauricio-Becerra"
+        description: "Para confirmar, escribe exactamente: DESTRUIR-Mauricio-Becerra-Ivan-Amaya"
         required: true
 
 permissions:
@@ -23,7 +23,7 @@ concurrency:
 
 env:
   AWS_REGION: us-east-1
-  SUFFIX: Mauricio-Becerra
+  SUFFIX: Mauricio-Becerra-Ivan-Amaya
   BUCKET: mauricio-becerra-0192198
 
 jobs:
