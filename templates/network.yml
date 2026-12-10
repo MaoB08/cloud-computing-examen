@@ -1,0 +1,202 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Stack 0 - Network (componente adicional). VPC propia en dos zonas de disponibilidad con subredes
+  públicas y privadas, Internet Gateway, tablas de rutas y un S3 Gateway Endpoint que permite a las
+  subredes privadas llegar a S3 sin NAT Gateway. Responsable: Integrante 1 (Mauricio Becerra).
+
+Parameters:
+  NamingSuffix:
+    Type: String
+    Default: Mauricio-Becerra
+    AllowedPattern: "^[A-Za-z0-9-]+$"
+    Description: Nombre y apellido usados en los nombres de recursos y en los Exports (ej. Mauricio-Becerra).
+  BucketName:
+    Type: String
+    Default: mauricio-becerra-0192198
+    AllowedPattern: "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$"
+    Description: Nombre del bucket del proyecto (minúsculas, único en todo S3). Debe ser igual en network.yml y s3.yml.
+  VpcCidr:
+    Type: String
+    Default: 10.0.0.0/16
+  PublicSubnet1Cidr:
+    Type: String
+    Default: 10.0.1.0/24
+  PublicSubnet2Cidr:
+    Type: String
+    Default: 10.0.2.0/24
+  PrivateSubnet1Cidr:
+    Type: String
+    Default: 10.0.11.0/24
+  PrivateSubnet2Cidr:
+    Type: String
+    Default: 10.0.12.0/24
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - { Key: Name, Value: !Sub "VPC-${NamingSuffix}" }
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - { Key: Name, Value: !Sub "IGW-${NamingSuffix}" }
+
+  InternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  # Subredes públicas: EC2 estática (con Elastic IP) y nodos del ALB.
+  # MapPublicIpOnLaunch queda en false: la única IP pública de una instancia es la Elastic IP.
+  PublicSubnet1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref PublicSubnet1Cidr
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - { Key: Name, Value: !Sub "Subnet-Publica-A-${NamingSuffix}" }
+
+  PublicSubnet2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref PublicSubnet2Cidr
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - { Key: Name, Value: !Sub "Subnet-Publica-B-${NamingSuffix}" }
+
+  # Subredes privadas: instancias del Auto Scaling Group y Warm Pool.
+  PrivateSubnet1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref PrivateSubnet1Cidr
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - { Key: Name, Value: !Sub "Subnet-Privada-A-${NamingSuffix}" }
+
+  PrivateSubnet2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref PrivateSubnet2Cidr
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - { Key: Name, Value: !Sub "Subnet-Privada-B-${NamingSuffix}" }
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - { Key: Name, Value: !Sub "RT-Publica-${NamingSuffix}" }
+
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnet1RouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet1
+      RouteTableId: !Ref PublicRouteTable
+
+  PublicSubnet2RouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet2
+      RouteTableId: !Ref PublicRouteTable
+
+  # Tabla privada: solo la ruta local de la VPC y la ruta al S3 Gateway Endpoint (sin NAT Gateway).
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - { Key: Name, Value: !Sub "RT-Privada-${NamingSuffix}" }
+
+  PrivateSubnet1RouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnet1
+      RouteTableId: !Ref PrivateRouteTable
+
+  PrivateSubnet2RouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnet2
+      RouteTableId: !Ref PrivateRouteTable
+
+  # Gateway Endpoint de S3: no tiene costo. Lo usan ambas tablas de rutas.
+  # La política limita el acceso al bucket del proyecto y al repositorio de paquetes de Amazon Linux 2023
+  # (los repositorios de AL2023 están alojados en S3; sin este permiso dnf no podría instalar Apache).
+  S3GatewayEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.s3"
+      VpcEndpointType: Gateway
+      RouteTableIds:
+        - !Ref PublicRouteTable
+        - !Ref PrivateRouteTable
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: RepositoriosAmazonLinux2023
+            Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "arn:${AWS::Partition}:s3:::al2023-repos-${AWS::Region}-de612dc2/*"
+          - Sid: BucketDelProyecto
+            Effect: Allow
+            Principal: "*"
+            Action:
+              - s3:GetObject
+              - s3:PutObject
+            Resource: !Sub "arn:${AWS::Partition}:s3:::${BucketName}/*"
+
+Outputs:
+  VpcId:
+    Description: ID de la VPC del proyecto
+    Value: !Ref Vpc
+    Export: { Name: !Sub "${NamingSuffix}-VpcId" }
+  VpcCidr:
+    Description: Rango CIDR de la VPC
+    Value: !GetAtt Vpc.CidrBlock
+    Export: { Name: !Sub "${NamingSuffix}-VpcCidr" }
+  PublicSubnet1Id:
+    Description: Subred pública A (EC2 estática y ALB)
+    Value: !Ref PublicSubnet1
+    Export: { Name: !Sub "${NamingSuffix}-PublicSubnet1Id" }
+  PublicSubnet2Id:
+    Description: Subred pública B (ALB)
+    Value: !Ref PublicSubnet2
+    Export: { Name: !Sub "${NamingSuffix}-PublicSubnet2Id" }
+  PrivateSubnet1Id:
+    Description: Subred privada A (Auto Scaling Group)
+    Value: !Ref PrivateSubnet1
+    Export: { Name: !Sub "${NamingSuffix}-PrivateSubnet1Id" }
+  PrivateSubnet2Id:
+    Description: Subred privada B (Auto Scaling Group)
+    Value: !Ref PrivateSubnet2
+    Export: { Name: !Sub "${NamingSuffix}-PrivateSubnet2Id" }
+  S3GatewayEndpointId:
+    Description: ID del S3 Gateway Endpoint
+    Value: !Ref S3GatewayEndpoint
+    Export: { Name: !Sub "${NamingSuffix}-S3GatewayEndpointId" }
