@@ -18,11 +18,11 @@ Parameters:
   LatestAmiId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
-    Description: AMI más reciente de Amazon Linux 2023, resuelta por AWS en el momento del despliegue.
+    Description: AMI mas reciente de Amazon Linux 2023, resuelta por AWS en el momento del despliegue.
   AppVersion:
     Type: String
     Default: v1
-    Description: Etiqueta de versión que la aplicación muestra en pantalla.
+    Description: Etiqueta de version que la aplicacion muestra en pantalla.
 
 Resources:
   StaticInstance:
@@ -216,7 +216,7 @@ Resources:
 
 Outputs:
   InstanceId:
-    Description: ID de la EC2 estática
+    Description: ID de la EC2 estatica
     Value: !Ref StaticInstance
     Export: { Name: !Sub "${NamingSuffix}-StaticInstanceId" }
   ElasticIp:
@@ -230,8 +230,8 @@ Outputs:
     Description: IP privada de la instancia
     Value: !GetAtt StaticInstance.PrivateIp
   WebsiteUrl:
-    Description: URL del sitio publicado en la EC2 estática
+    Description: URL del sitio publicado en la EC2 estatica
     Value: !Sub "http://${ElasticIp}/"
   StatusUrl:
-    Description: URL de la página de estado
+    Description: URL de la pagina de estado
     Value: !Sub "http://${ElasticIp}/status.html"

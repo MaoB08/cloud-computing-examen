@@ -18,11 +18,11 @@ Parameters:
   LatestAmiId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
-    Description: AMI más reciente de Amazon Linux 2023.
+    Description: AMI mas reciente de Amazon Linux 2023.
   AppVersion:
     Type: String
     Default: v1
-    Description: Etiqueta de versión que muestran las instancias lanzadas con la versión 1 del Launch Template.
+    Description: Etiqueta de version que muestran las instancias lanzadas con la version 1 del Launch Template.
   MinSize:
     Type: Number
     Default: 2
@@ -45,7 +45,7 @@ Parameters:
     Default: 3
     MinValue: 1
     Description: >-
-      Límite de instancias en servicio + Warm Pool. Con 3 y capacidad deseada 2, el Warm Pool tiene 1
+      Limite de instancias en servicio + Warm Pool. Con 3 y capacidad deseada 2, el Warm Pool tiene 1
       instancia detenida (solo se paga su disco EBS).
 
 Resources:
@@ -318,11 +318,11 @@ Resources:
 
 Outputs:
   AlbDnsName:
-    Description: Nombre DNS público del Application Load Balancer
+    Description: Nombre DNS publico del Application Load Balancer
     Value: !GetAtt ApplicationLoadBalancer.DNSName
     Export: { Name: !Sub "${NamingSuffix}-AlbDnsName" }
   AlbUrl:
-    Description: URL de la aplicación a través del ALB
+    Description: URL de la aplicacion a traves del ALB
     Value: !Sub "http://${ApplicationLoadBalancer.DNSName}/"
   AlbArn:
     Description: ARN del Application Load Balancer
@@ -332,14 +332,14 @@ Outputs:
     Value: !Ref TargetGroup
     Export: { Name: !Sub "${NamingSuffix}-TargetGroupArn" }
   LaunchTemplateId:
-    Description: ID del Launch Template (lo usa el stack Automation para crear la versión 2)
+    Description: ID del Launch Template (lo usa el stack Automation para crear la version 2)
     Value: !Ref LaunchTemplate
     Export: { Name: !Sub "${NamingSuffix}-LaunchTemplateId" }
   LaunchTemplateName:
     Description: Nombre del Launch Template
     Value: !Sub "LT-${NamingSuffix}"
   LaunchTemplateVersion:
-    Description: Versión del Launch Template creada por este stack
+    Description: Version del Launch Template creada por este stack
     Value: !GetAtt LaunchTemplate.LatestVersionNumber
   AutoScalingGroupName:
     Description: Nombre del Auto Scaling Group

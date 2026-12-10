@@ -14,13 +14,13 @@ Parameters:
     Type: String
     Default: v2
     Description: >-
-      Versión de la aplicación que mostrarán las instancias lanzadas con la nueva versión del Launch Template.
-      Cambiar este valor y volver a desplegar el stack crea otra versión más (v3, v4...).
+      Version de la aplicacion que mostraran las instancias lanzadas con la nueva version del Launch Template.
+      Cambiar este valor y volver a desplegar el stack crea otra version mas (v3, v4...).
   StartInstanceRefresh:
     Type: String
     Default: "true"
     AllowedValues: ["true", "false"]
-    Description: Si es true, reemplaza gradualmente las instancias actuales por instancias de la nueva versión.
+    Description: Si es true, reemplaza gradualmente las instancias actuales por instancias de la nueva version.
   ScheduleTimeZone:
     Type: String
     Default: America/Bogota
@@ -28,7 +28,7 @@ Parameters:
   ScaleOut1Recurrence:
     Type: String
     Default: "0 8 * * *"
-    Description: "Cron (min hora día mes díaSemana) del primer incremento. Ej: 30 15 * * * = 3:30 p. m."
+    Description: "Cron (min hora dia mes diaSemana) del primer incremento. Ej: 30 15 * * * = 3:30 p. m."
   ScaleOut1Desired:
     Type: Number
     Default: 3
@@ -42,14 +42,14 @@ Parameters:
   ScaleIn1Recurrence:
     Type: String
     Default: "0 18 * * *"
-    Description: Cron de la primera reducción.
+    Description: Cron de la primera reduccion.
   ScaleIn1Desired:
     Type: Number
     Default: 3
   ScaleIn2Recurrence:
     Type: String
     Default: "0 22 * * *"
-    Description: Cron de la segunda reducción (vuelve a la capacidad base).
+    Description: Cron de la segunda reduccion (vuelve a la capacidad base).
   ScaleIn2Desired:
     Type: Number
     Default: 2
@@ -246,13 +246,13 @@ Resources:
 
 Outputs:
   LaunchTemplateNewVersion:
-    Description: Versión del Launch Template creada por este stack y usada ahora por el ASG
+    Description: Version del Launch Template creada por este stack y usada ahora por el ASG
     Value: !GetAtt LaunchTemplateVersion2.VersionNumber
   InstanceRefreshId:
-    Description: ID del instance refresh que reemplaza las instancias por la nueva versión
+    Description: ID del instance refresh que reemplaza las instancias por la nueva version
     Value: !GetAtt LaunchTemplateVersion2.InstanceRefreshId
   AppVersionV2:
-    Description: Versión de la aplicación que muestran las instancias nuevas
+    Description: Version de la aplicacion que muestran las instancias nuevas
     Value: !Ref AppVersionV2
   ScaleOutSchedule:
     Description: Incrementos programados (cron | capacidad deseada)
@@ -261,14 +261,14 @@ Outputs:
     Description: Reducciones programadas (cron | capacidad deseada)
     Value: !Sub "${ScaleIn1Recurrence} -> ${ScaleIn1Desired} | ${ScaleIn2Recurrence} -> ${ScaleIn2Desired} (${ScheduleTimeZone})"
   ScaleOutAction1Name:
-    Description: Nombre de la acción programada de incremento 1
+    Description: Nombre de la accion programada de incremento 1
     Value: !Ref ScaleOutAction1
   ScaleOutAction2Name:
-    Description: Nombre de la acción programada de incremento 2
+    Description: Nombre de la accion programada de incremento 2
     Value: !Ref ScaleOutAction2
   ScaleInAction1Name:
-    Description: Nombre de la acción programada de reducción 1
+    Description: Nombre de la accion programada de reduccion 1
     Value: !Ref ScaleInAction1
   ScaleInAction2Name:
-    Description: Nombre de la acción programada de reducción 2
+    Description: Nombre de la accion programada de reduccion 2
     Value: !Ref ScaleInAction2
