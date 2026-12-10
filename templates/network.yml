@@ -7,9 +7,9 @@ Description: >-
 Parameters:
   NamingSuffix:
     Type: String
-    Default: Mauricio-Becerra
+    Default: Mauricio-Becerra-Ivan-Amaya
     AllowedPattern: "^[A-Za-z0-9-]+$"
-    Description: Nombre y apellido usados en los nombres de recursos y en los Exports (ej. Mauricio-Becerra).
+    Description: Nombre y apellido usados en los nombres de recursos y en los Exports (ej. Mauricio-Becerra-Ivan-Amaya).
   BucketName:
     Type: String
     Default: mauricio-becerra-0192198

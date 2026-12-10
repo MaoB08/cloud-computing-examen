@@ -22,7 +22,7 @@ Parameters:
     Description: Entorno de GitHub que usa destroy.yml.
   NamingSuffix:
     Type: String
-    Default: Mauricio-Becerra
+    Default: Mauricio-Becerra-Ivan-Amaya
     AllowedPattern: "^[A-Za-z0-9-]+$"
   BucketName:
     Type: String
