@@ -1,0 +1,191 @@
+# Despliegue completo de la infraestructura en AWS.
+# - Solo se ejecuta a mano (workflow_dispatch) y solo desde la rama main.
+# - El job usa el entorno protegido "aws-despliegue": GitHub pide la aprobación del otro integrante antes
+#   de entregar credenciales de AWS.
+# - Se autentica con OIDC: no hay claves de AWS guardadas en el repositorio.
+# Responsable: Integrante 1 (Mauricio Becerra).
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      scale_out_1:
+        description: "Cron del incremento 1 (hora de Bogotá). Ej: 30 15 * * *"
+        default: "0 8 * * *"
+      scale_out_2:
+        description: "Cron del incremento 2"
+        default: "0 12 * * *"
+      scale_in_1:
+        description: "Cron de la reducción 1"
+        default: "0 18 * * *"
+      scale_in_2:
+        description: "Cron de la reducción 2"
+        default: "0 22 * * *"
+      app_version_v2:
+        description: "Versión de la aplicación en el Launch Template nuevo (v2, v3...)"
+        default: "v2"
+
+permissions:
+  id-token: write   # necesario para pedir el token OIDC
+  contents: read
+
+# Nunca dos despliegues o destrucciones al mismo tiempo.
+concurrency:
+  group: infraestructura-aws
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  SUFFIX: Mauricio-Becerra
+  BUCKET: mauricio-becerra-0192198
+
+jobs:
+  deploy:
+    name: Deploy
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: aws-despliegue
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Verificar rama main
+        run: |
+          echo "Rama: $GITHUB_REF_NAME | Commit: $GITHUB_SHA | Ejecutado por: $GITHUB_ACTOR"
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "Solo se despliega desde main"; exit 1; }
+
+      - name: Preparar Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Validar templates
+        run: |
+          pip install --quiet cfn-lint
+          cfn-lint templates/*.yml
+          python scripts/check-references.py templates/network.yml templates/s3.yml templates/iam.yml \
+            templates/security.yml templates/ec2.yml templates/alb-asg.yml templates/automation.yml
+
+      - name: Configurar credenciales AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: deploy-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Verificar identidad en AWS
+        run: aws sts get-caller-identity --query Arn --output text
+
+      - name: Deploy Network Stack
+        run: |
+          aws cloudformation deploy --stack-name "Network-$SUFFIX" \
+            --template-file templates/network.yml --no-fail-on-empty-changeset \
+            --parameter-overrides NamingSuffix="$SUFFIX" BucketName="$BUCKET"
+
+      - name: Deploy S3 Stack
+        run: |
+          aws cloudformation deploy --stack-name "S3-$SUFFIX" \
+            --template-file templates/s3.yml --no-fail-on-empty-changeset \
+            --parameter-overrides NamingSuffix="$SUFFIX" BucketName="$BUCKET"
+
+      - name: Crear estructura de carpetas en S3
+        run: |
+          for prefijo in app/ logs/deploy/ logs/debug/; do
+            aws s3api put-object --bucket "$BUCKET" --key "$prefijo" > /dev/null
+            echo "Creado s3://$BUCKET/$prefijo"
+          done
+
+      - name: Empaquetar y subir la aplicación a S3
+        run: |
+          bash scripts/package-app.sh
+          aws s3 cp dist/app.zip "s3://$BUCKET/app/app.zip"
+          aws s3 ls "s3://$BUCKET/app/"
+
+      - name: Deploy IAM Stack
+        run: |
+          aws cloudformation deploy --stack-name "IAM-$SUFFIX" \
+            --template-file templates/iam.yml --no-fail-on-empty-changeset \
+            --capabilities CAPABILITY_NAMED_IAM \
+            --parameter-overrides NamingSuffix="$SUFFIX"
+
+      - name: Deploy Security Stack
+        run: |
+          aws cloudformation deploy --stack-name "SecurityGroups-$SUFFIX" \
+            --template-file templates/security.yml --no-fail-on-empty-changeset \
+            --parameter-overrides NamingSuffix="$SUFFIX"
+
+      - name: Deploy EC2 Stack
+        run: |
+          aws cloudformation deploy --stack-name "EC2-$SUFFIX" \
+            --template-file templates/ec2.yml --no-fail-on-empty-changeset \
+            --parameter-overrides NamingSuffix="$SUFFIX"
+
+      - name: Deploy ALB-ASG Stack
+        run: |
+          aws cloudformation deploy --stack-name "ALB-ASG-$SUFFIX" \
+            --template-file templates/alb-asg.yml --no-fail-on-empty-changeset \
+            --parameter-overrides NamingSuffix="$SUFFIX"
+
+      - name: Deploy Automation Stack
+        env:
+          SCALE_OUT_1: ${{ inputs.scale_out_1 }}
+          SCALE_OUT_2: ${{ inputs.scale_out_2 }}
+          SCALE_IN_1: ${{ inputs.scale_in_1 }}
+          SCALE_IN_2: ${{ inputs.scale_in_2 }}
+          APP_VERSION_V2: ${{ inputs.app_version_v2 }}
+        run: |
+          aws cloudformation deploy --stack-name "Automation-$SUFFIX" \
+            --template-file templates/automation.yml --no-fail-on-empty-changeset \
+            --capabilities CAPABILITY_NAMED_IAM \
+            --parameter-overrides NamingSuffix="$SUFFIX" AppVersionV2="$APP_VERSION_V2" \
+              "ScaleOut1Recurrence=$SCALE_OUT_1" "ScaleOut2Recurrence=$SCALE_OUT_2" \
+              "ScaleIn1Recurrence=$SCALE_IN_1" "ScaleIn2Recurrence=$SCALE_IN_2"
+
+      - name: Verificar resultados
+        run: |
+          salida() { aws cloudformation describe-stacks --stack-name "$1" \
+                       --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text; }
+          {
+            echo "## Stacks desplegados"
+            echo "| Stack | Estado |"; echo "|---|---|"
+            for s in Network S3 IAM SecurityGroups EC2 ALB-ASG Automation; do
+              estado=$(aws cloudformation describe-stacks --stack-name "$s-$SUFFIX" --query 'Stacks[0].StackStatus' --output text)
+              echo "| $s-$SUFFIX | $estado |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          EIP=$(salida "EC2-$SUFFIX" ElasticIp)
+          ALB=$(salida "ALB-ASG-$SUFFIX" AlbDnsName)
+          LTV=$(salida "Automation-$SUFFIX" LaunchTemplateNewVersion)
+
+          probar() {  # URL y nombre; espera hasta 10 minutos a que la aplicación responda
+            for intento in $(seq 1 60); do
+              if curl -sf --max-time 5 "$1/status.html" > /dev/null; then
+                echo "$2 responde: $1/status.html"; return 0
+              fi
+              sleep 10
+            done
+            echo "$2 NO respondió en 10 minutos: $1/status.html"; return 1
+          }
+          resultado=0
+          probar "http://$EIP" "EC2 estática" || resultado=1
+          probar "http://$ALB" "ALB" || resultado=1
+
+          {
+            echo "## Accesos"
+            echo "- EC2 estática: http://$EIP/ (estado: http://$EIP/status.html)"
+            echo "- ALB: http://$ALB/ (estado: http://$ALB/status.html)"
+            echo "- Versión del Launch Template en uso: v$LTV"
+            echo "- Logs: s3://$BUCKET/logs/deploy/ y s3://$BUCKET/logs/debug/"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $resultado
+
+      - name: Mostrar eventos con error
+        if: failure()
+        run: |
+          for s in Network S3 IAM SecurityGroups EC2 ALB-ASG Automation; do
+            aws cloudformation describe-stack-events --stack-name "$s-$SUFFIX" \
+              --query "StackEvents[?contains(ResourceStatus,'FAILED')].[Timestamp,LogicalResourceId,ResourceStatusReason]" \
+              --output table 2>/dev/null || true
+          done
