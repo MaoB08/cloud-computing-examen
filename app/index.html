@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CloudComputing Electiva S.A. · Estado del servidor</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="encabezado">
+    <div>
+      <p class="encabezado__empresa">CloudComputing Electiva S.A.</p>
+      <h1 class="encabezado__titulo">Infraestructura como Código en AWS</h1>
+      <p class="encabezado__sub">Examen final de Cloud Computing · UFPSO · Mauricio Becerra e Ivan Amaya</p>
+    </div>
+    <div id="estado" class="estado estado--cargando" role="status" aria-live="polite">
+      <span class="estado__punto" aria-hidden="true"></span>
+      <span id="estado-texto">Consultando…</span>
+    </div>
+  </header>
+
+  <main class="contenido">
+    <section class="tarjeta tarjeta--destacada">
+      <p class="etiqueta">Este servidor es</p>
+      <p id="origen" class="valor valor--grande">—</p>
+      <p id="aviso" class="aviso" hidden></p>
+    </section>
+
+    <section class="rejilla" aria-label="Datos de la instancia">
+      <article class="tarjeta">
+        <p class="etiqueta">Identificador de la instancia</p>
+        <p id="instance-id" class="valor valor--mono">—</p>
+      </article>
+      <article class="tarjeta">
+        <p class="etiqueta">Zona de disponibilidad</p>
+        <p id="az" class="valor">—</p>
+      </article>
+      <article class="tarjeta">
+        <p class="etiqueta">IP privada</p>
+        <p id="ip-privada" class="valor valor--mono">—</p>
+      </article>
+      <article class="tarjeta">
+        <p class="etiqueta">IP pública</p>
+        <p id="ip-publica" class="valor valor--mono">—</p>
+      </article>
+      <article class="tarjeta">
+        <p class="etiqueta">Fecha y hora del despliegue</p>
+        <p id="despliegue" class="valor">—</p>
+      </article>
+      <article class="tarjeta">
+        <p class="etiqueta">Versión desplegada</p>
+        <p id="version" class="valor">—</p>
+      </article>
+    </section>
+
+    <section class="tarjeta">
+      <p class="etiqueta">Comprobación en vivo</p>
+      <p class="detalle">
+        Cada vez que se recarga, la página vuelve a leer <code>instance.json</code>, el archivo que el
+        UserData genera al desplegar. Detrás del balanceador, recargar varias veces debería mostrar
+        instancias de distintas zonas.
+      </p>
+      <p class="detalle">Última consulta: <span id="consulta">—</span></p>
+      <button id="recargar" class="boton" type="button">Volver a consultar</button>
+    </section>
+  </main>
+
+  <footer class="pie">
+    Desplegado con CloudFormation y GitHub Actions · Región <span id="region">—</span>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
