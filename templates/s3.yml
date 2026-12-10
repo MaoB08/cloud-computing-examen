@@ -1,0 +1,94 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Stack 1 - S3 Storage. Bucket privado y cifrado que aloja la aplicación web (app/) y los logs del
+  despliegue (logs/deploy/) y de depuración (logs/debug/). Responsable: Integrante 1 (Mauricio Becerra).
+
+Parameters:
+  NamingSuffix:
+    Type: String
+    Default: Mauricio-Becerra
+    AllowedPattern: "^[A-Za-z0-9-]+$"
+    Description: Nombre y apellido usados en etiquetas y Exports.
+  BucketName:
+    Type: String
+    Default: mauricio-becerra-0192198
+    AllowedPattern: "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$"
+    Description: Nombre del bucket del proyecto (minúsculas, único en todo S3). Debe ser igual en network.yml y s3.yml.
+  LogRetentionDays:
+    Type: Number
+    Default: 30
+    MinValue: 1
+    Description: Días que se conservan los logs antes de borrarse automáticamente (evita acumular costos).
+
+Resources:
+  ProjectBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref BucketName
+      # Bloqueo total de acceso público: ningún objeto puede quedar expuesto por ACL ni por política.
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      # Las ACL quedan deshabilitadas; el acceso se controla solo con IAM y la política del bucket.
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      # Cifrado en reposo SSE-S3 (AES-256). No usa KMS, que cobra por solicitud.
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+            BucketKeyEnabled: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpirarLogs
+            Status: Enabled
+            Prefix: logs/
+            ExpirationInDays: !Ref LogRetentionDays
+      Tags:
+        - { Key: Name, Value: !Sub "S3-${NamingSuffix}" }
+        - { Key: Proyecto, Value: Examen-Final-Cloud-Computing }
+
+  # Rechaza cualquier acceso que no viaje cifrado con TLS.
+  ProjectBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ProjectBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: SoloConexionesTLS
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt ProjectBucket.Arn
+              - !Sub "${ProjectBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+Outputs:
+  BucketName:
+    Description: Nombre del bucket del proyecto
+    Value: !Ref ProjectBucket
+    Export: { Name: !Sub "${NamingSuffix}-BucketName" }
+  BucketArn:
+    Description: ARN del bucket (lo usa la política IAM)
+    Value: !GetAtt ProjectBucket.Arn
+    Export: { Name: !Sub "${NamingSuffix}-BucketArn" }
+  AppPrefix:
+    Description: Prefijo donde se guarda el ZIP de la aplicación
+    Value: app/
+  DeployLogsPrefix:
+    Description: Prefijo de los logs del proceso de despliegue
+    Value: logs/deploy/
+  DebugLogsPrefix:
+    Description: Prefijo de los logs de depuración
+    Value: logs/debug/
+  AppZipS3Uri:
+    Description: Ubicación esperada del ZIP de la aplicación
+    Value: !Sub "s3://${ProjectBucket}/app/app.zip"
+    Export: { Name: !Sub "${NamingSuffix}-AppZipS3Uri" }
