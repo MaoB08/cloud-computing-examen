@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Stack 1 - S3 Storage. Bucket privado y cifrado que aloja la aplicación web (app/) y los logs del
-  despliegue (logs/deploy/) y de depuración (logs/debug/). Responsable: Integrante 1 (Mauricio Becerra).
+  Stack 1 - S3 Storage. Bucket privado y cifrado que aloja la aplicacion web (app/) y los logs del
+  despliegue (logs/deploy/) y de depuracion (logs/debug/). Responsable: Integrante 1 (Mauricio Becerra).
 
 Parameters:
   NamingSuffix:

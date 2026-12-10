@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   Stack 0 - Network (componente adicional). VPC propia en dos zonas de disponibilidad con subredes
-  públicas y privadas, Internet Gateway, tablas de rutas y un S3 Gateway Endpoint que permite a las
+  publicas y privadas, Internet Gateway, tablas de rutas y un S3 Gateway Endpoint que permite a las
   subredes privadas llegar a S3 sin NAT Gateway. Responsable: Integrante 1 (Mauricio Becerra).
 
 Parameters:

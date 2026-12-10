@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Stack 6 - Automatización y Escalabilidad Programada. Dos acciones programadas de incremento y dos de
-  reducción sobre el Auto Scaling Group, y una segunda versión del Launch Template con la que se actualiza
+  Stack 6 - Automatizacion y Escalabilidad Programada. Dos acciones programadas de incremento y dos de
+  reduccion sobre el Auto Scaling Group, y una segunda version del Launch Template con la que se actualiza
   el ASG (mediante un recurso personalizado con Lambda). Responsable: Integrante 2 (Ivan Amaya).
 
 Parameters:

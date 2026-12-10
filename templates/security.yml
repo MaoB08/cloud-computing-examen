@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Stack 3 - Security. Security Groups de la EC2 estática, del Application Load Balancer y de las instancias
-  del Auto Scaling Group. Las instancias del ASG solo aceptan tráfico que llega desde el ALB.
+  Stack 3 - Security. Security Groups de la EC2 estatica, del Application Load Balancer y de las instancias
+  del Auto Scaling Group. Las instancias del ASG solo aceptan trafico que llega desde el ALB.
   Responsable: Integrante 1 (Mauricio Becerra).
 
 Parameters:
