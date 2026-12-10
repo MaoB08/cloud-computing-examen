@@ -21,9 +21,10 @@ cloud-computing-examen/
 ├── .github/workflows/   deploy.yml y destroy.yml (un único Job cada uno)
 ├── templates/           plantillas CloudFormation, una por stack
 ├── app/                 aplicación web (HTML, CSS, JS) que se empaqueta en ZIP y se sube a S3
-├── docs/                diagrama de arquitectura y explicación técnica
-├── evidence/            capturas de evidencia (código, AWS y GitHub)
-├── scripts/             utilidades locales (empaquetado y validación)
+├── bootstrap/           stack manual de una sola vez: proveedor OIDC y rol para GitHub Actions
+├── docs/                diagrama, explicación técnica, manuales y matriz de la rúbrica
+├── evidence/            capturas de evidencia (ver evidence/INDICE.md)
+├── scripts/             empaquetado, validación y borrado idempotente de stacks
 ├── README.md
 └── .gitignore
 ```
@@ -49,6 +50,50 @@ La destrucción se hace en orden inverso (6 → 0), vaciando el bucket antes de 
 - `feature/*`: una rama por stack, por workflow y por componente; cada una se integra a `develop`
   mediante Pull Request aprobado por el otro integrante.
 
-## Estado
+## Cómo se despliega
 
-Proyecto en desarrollo por etapas. Ver `docs/explicacion.md` para las decisiones de arquitectura.
+1. **Una sola vez:** crear desde la consola el stack `Bootstrap-GitHubOIDC` con `bootstrap/github-oidc.yml`.
+   Registra a GitHub como proveedor OIDC y crea el rol `GitHubActions-Deploy-Mauricio-Becerra-Ivan-Amaya`;
+   su ARN se guarda en la variable del repositorio `AWS_ROLE_ARN`. No hay claves de AWS en el repositorio.
+2. Configurar los entornos protegidos `aws-despliegue` y `aws-destruccion`. Cada uno exige la aprobación
+   del otro integrante y solo admite la rama `main`.
+3. **Deploy:** Actions › Deploy › Run workflow sobre `main`. El job valida las plantillas con `cfn-lint`,
+   asume el rol por OIDC, crea los siete stacks en orden y comprueba que la EC2 y el ALB respondan
+   `status.html`. Los cron de las acciones programadas y la versión de la aplicación (v2) son entradas
+   del workflow.
+4. **Destroy:** Actions › Destroy › Run workflow, escribiendo `DESTRUIR-Mauricio-Becerra-Ivan-Amaya`.
+   Borra los stacks en orden inverso, vacía el bucket y comprueba que no queden instancias, Elastic IP,
+   balanceadores, volúmenes ni el bucket.
+
+El detalle paso a paso está en `docs/manual-aws.md` (AWS) y `docs/github-gitflow.md` (GitHub).
+
+## Documentación
+
+| Documento | Contenido |
+|---|---|
+| `docs/arquitectura.png` / `.drawio` | Diagrama de la arquitectura (también importado en Lucidchart) |
+| `docs/explicacion.md` | Flujo de tráfico, respuesta ante fallos, ASG y versionado del Launch Template |
+| `docs/orden-despliegue.md` | Dependencias entre stacks y orden de creación y destrucción |
+| `docs/github-actions-oidc.md` | Configuración de OIDC, variable y entornos protegidos |
+| `docs/github-gitflow.md` | Repositorio, colaboradores, protección de ramas y Pull Requests |
+| `docs/manual-aws.md` | Manual de operación en AWS: preparación, despliegue, verificación y destrucción |
+| `docs/matriz-rubrica.md` | Cada evidencia de la rúbrica y el archivo que la contiene |
+| `evidence/INDICE.md` | Listado de todas las capturas con su descripción |
+
+## Validación local
+
+`python scripts/validate-project.py` revisa las plantillas con `cfn-lint`, las referencias entre stacks, los
+workflows, los scripts y que no haya secretos en los archivos (69 comprobaciones).
+
+## Resultado
+
+El 10 de diciembre de 2026 el workflow Deploy creó los siete stacks en 11 minutos.
+Ese mismo día se verificó en AWS lo siguiente:
+
+- La aplicación respondió desde la EC2 estática y desde el ALB.
+- El ASG pasó a la versión 2 del Launch Template mediante un instance refresh.
+- Las cuatro acciones programadas se ejecutaron en hora de Bogotá.
+- El Warm Pool mantuvo una instancia detenida.
+
+Después, el workflow Destroy eliminó toda la infraestructura en 8 min 48 s; su verificación final reportó cero stacks, instancias, Elastic IP, balanceadores, volúmenes y buckets del proyecto.
+Las capturas están referenciadas en `docs/matriz-rubrica.md`.

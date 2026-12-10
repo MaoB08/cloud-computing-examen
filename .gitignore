@@ -33,3 +33,11 @@ venv/
 
 # --- Archivos temporales de Office ---
 ~$*
+
+# --- Evidencias con el ID de la cuenta de AWS (solo van en el informe PDF) ---
+evidence/final/
+evidence/prueba-1/
+
+# --- Temporales locales ---
+_hojas*/
+*.code-workspace
