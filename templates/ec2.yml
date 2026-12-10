@@ -1,13 +1,13 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Stack 4 - EC2 Estática. Instancia Amazon Linux 2023 con Elastic IP que, mediante UserData, instala Apache,
-  descarga desde S3 el ZIP de la aplicación, la publica, genera status.html e instance.json y sube los logs
-  de despliegue y depuración a S3. Responsable: Integrante 2 (Ivan Amaya).
+  Stack 4 - EC2 Estatica. Instancia Amazon Linux 2023 con Elastic IP que, mediante UserData, instala Apache,
+  descarga desde S3 el ZIP de la aplicacion, la publica, genera status.html e instance.json y sube los logs
+  de despliegue y depuracion a S3. Responsable: Integrante 2 (Ivan Amaya).
 
 Parameters:
   NamingSuffix:
     Type: String
-    Default: Mauricio-Becerra
+    Default: Mauricio-Becerra-Ivan-Amaya
     AllowedPattern: "^[A-Za-z0-9-]+$"
     Description: Nombre y apellido usados en los nombres de recursos e Imports.
   InstanceType:

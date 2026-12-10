@@ -1,15 +1,15 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   Stack 0 - Network (componente adicional). VPC propia en dos zonas de disponibilidad con subredes
-  públicas y privadas, Internet Gateway, tablas de rutas y un S3 Gateway Endpoint que permite a las
+  publicas y privadas, Internet Gateway, tablas de rutas y un S3 Gateway Endpoint que permite a las
   subredes privadas llegar a S3 sin NAT Gateway. Responsable: Integrante 1 (Mauricio Becerra).
 
 Parameters:
   NamingSuffix:
     Type: String
-    Default: Mauricio-Becerra
+    Default: Mauricio-Becerra-Ivan-Amaya
     AllowedPattern: "^[A-Za-z0-9-]+$"
-    Description: Nombre y apellido usados en los nombres de recursos y en los Exports (ej. Mauricio-Becerra).
+    Description: Nombre y apellido usados en los nombres de recursos y en los Exports (ej. Mauricio-Becerra-Ivan-Amaya).
   BucketName:
     Type: String
     Default: mauricio-becerra-0192198

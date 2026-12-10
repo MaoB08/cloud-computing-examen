@@ -1,13 +1,13 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Stack 6 - Automatización y Escalabilidad Programada. Dos acciones programadas de incremento y dos de
-  reducción sobre el Auto Scaling Group, y una segunda versión del Launch Template con la que se actualiza
+  Stack 6 - Automatizacion y Escalabilidad Programada. Dos acciones programadas de incremento y dos de
+  reduccion sobre el Auto Scaling Group, y una segunda version del Launch Template con la que se actualiza
   el ASG (mediante un recurso personalizado con Lambda). Responsable: Integrante 2 (Ivan Amaya).
 
 Parameters:
   NamingSuffix:
     Type: String
-    Default: Mauricio-Becerra
+    Default: Mauricio-Becerra-Ivan-Amaya
     AllowedPattern: "^[A-Za-z0-9-]+$"
     Description: Nombre y apellido usados en los nombres de recursos e Imports.
   AppVersionV2:
@@ -156,59 +156,63 @@ Resources:
       Role: !GetAtt LaunchTemplateUpdaterRole.Arn
       Code:
         ZipFile: |
-          import base64, re, json, logging
-          import boto3, cfnresponse
+          import base64, re, json, logging, urllib.request
+          import boto3
 
           LOG = logging.getLogger()
           LOG.setLevel(logging.INFO)
-          ec2 = boto3.client("ec2")
-          asg = boto3.client("autoscaling")
+
+
+          def responder(event, context, estado, datos, fisico, motivo=None):
+              # Respuesta a CloudFormation con la libreria estandar (sin cfnresponse).
+              cuerpo = json.dumps({
+                  "Status": estado,
+                  "Reason": motivo or "Ver CloudWatch Logs: " + context.log_stream_name,
+                  "PhysicalResourceId": fisico,
+                  "StackId": event["StackId"],
+                  "RequestId": event["RequestId"],
+                  "LogicalResourceId": event["LogicalResourceId"],
+                  "Data": datos,
+              }).encode("utf-8")
+              peticion = urllib.request.Request(event["ResponseURL"], data=cuerpo, method="PUT",
+                                                headers={"Content-Type": "", "Content-Length": str(len(cuerpo))})
+              with urllib.request.urlopen(peticion, timeout=30) as respuesta:
+                  LOG.info("Respuesta enviada a CloudFormation: %s (HTTP %s)", estado, respuesta.status)
 
 
           def nueva_version(props):
-              """Crea una versión nueva del mismo Launch Template a partir de la versión base y pone el ASG a usarla."""
+              ec2 = boto3.client("ec2")
+              asg = boto3.client("autoscaling")
               lt_id = props["LaunchTemplateId"]
               asg_name = props["AutoScalingGroupName"]
-              app_version = props["AppVersion"]
               base = str(props.get("SourceVersion", "1"))
 
-              plantilla = ec2.describe_launch_templates(LaunchTemplateIds=[lt_id])["LaunchTemplates"][0]
-              numero = plantilla["LatestVersionNumber"] + 1
-
-              origen = ec2.describe_launch_template_versions(LaunchTemplateId=lt_id, Versions=[base])
-              datos = origen["LaunchTemplateVersions"][0]["LaunchTemplateData"]
+              numero = ec2.describe_launch_templates(LaunchTemplateIds=[lt_id])["LaunchTemplates"][0]["LatestVersionNumber"] + 1
+              datos = ec2.describe_launch_template_versions(LaunchTemplateId=lt_id, Versions=[base])["LaunchTemplateVersions"][0]["LaunchTemplateData"]
               user_data = base64.b64decode(datos["UserData"]).decode("utf-8")
-              # Solo cambian la versión de la aplicación y el número de versión que muestra la página.
-              user_data = re.sub(r"(?m)^APP_VERSION=.*$", "APP_VERSION=" + app_version, user_data)
+              user_data = re.sub(r"(?m)^APP_VERSION=.*$", "APP_VERSION=" + props["AppVersion"], user_data)
               user_data = re.sub(r"(?m)^LT_VERSION=.*$", "LT_VERSION=" + str(numero), user_data)
 
               creada = ec2.create_launch_template_version(
-                  LaunchTemplateId=lt_id,
-                  SourceVersion=base,
-                  VersionDescription="v%d - aplicacion %s (automation.yml)" % (numero, app_version),
+                  LaunchTemplateId=lt_id, SourceVersion=base,
+                  VersionDescription="v%d - aplicacion %s (automation.yml)" % (numero, props["AppVersion"]),
                   LaunchTemplateData={"UserData": base64.b64encode(user_data.encode("utf-8")).decode("ascii")},
               )["LaunchTemplateVersion"]["VersionNumber"]
-
-              # La nueva versión queda como predeterminada: así también se ve así en la consola de AWS.
               ec2.modify_launch_template(LaunchTemplateId=lt_id, DefaultVersion=str(creada))
-              asg.update_auto_scaling_group(
-                  AutoScalingGroupName=asg_name,
-                  LaunchTemplate={"LaunchTemplateId": lt_id, "Version": str(creada)},
-              )
-              LOG.info("ASG %s actualizado a la versión %s", asg_name, creada)
+              asg.update_auto_scaling_group(AutoScalingGroupName=asg_name,
+                                            LaunchTemplate={"LaunchTemplateId": lt_id, "Version": str(creada)})
+              LOG.info("ASG %s actualizado a la version %s", asg_name, creada)
 
-              # El instance refresh reemplaza gradualmente las instancias para que se lancen con la nueva versión.
               refresh = "no iniciado"
               if str(props.get("StartInstanceRefresh", "true")).lower() == "true":
                   try:
                       refresh = asg.start_instance_refresh(
-                          AutoScalingGroupName=asg_name,
-                          Strategy="Rolling",
+                          AutoScalingGroupName=asg_name, Strategy="Rolling",
                           Preferences={"MinHealthyPercentage": 50, "InstanceWarmup": 120, "SkipMatching": True},
                       )["InstanceRefreshId"]
-                  except Exception as error:  # por ejemplo, si ya hay un refresh en curso
+                  except Exception as error:
                       LOG.warning("No se pudo iniciar el instance refresh: %s", error)
-                      refresh = "no iniciado: %s" % error
+                      refresh = "no iniciado: %s" % str(error)[:100]
               return creada, refresh
 
 
@@ -220,19 +224,20 @@ Resources:
                   if event["RequestType"] in ("Create", "Update"):
                       version, refresh = nueva_version(props)
                       fisico = "%s:v%s" % (props["LaunchTemplateId"], version)
-                      cfnresponse.send(event, context, cfnresponse.SUCCESS,
-                                       {"VersionNumber": str(version), "InstanceRefreshId": refresh}, fisico)
+                      responder(event, context, "SUCCESS", {"VersionNumber": str(version), "InstanceRefreshId": refresh}, fisico)
                   else:
-                      # Al borrar no se toca nada: el Launch Template y sus versiones se eliminan con el stack ALB-ASG.
-                      cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, fisico)
+                      # Al borrar no se toca nada: el LT se elimina con el stack ALB-ASG.
+                      responder(event, context, "SUCCESS", {}, fisico)
               except Exception as error:
                   LOG.exception("Error")
-                  cfnresponse.send(event, context, cfnresponse.FAILED, {}, fisico, reason=str(error)[:250])
+                  responder(event, context, "FAILED", {}, fisico, motivo=str(error)[:250])
 
   LaunchTemplateVersion2:
     Type: Custom::LaunchTemplateVersion
     Properties:
       ServiceToken: !GetAtt LaunchTemplateUpdaterFunction.Arn
+      # Si la Lambda no responde, CloudFormation marca el recurso como fallido a los 5 minutos (por defecto, 1 hora).
+      ServiceTimeout: 300
       LaunchTemplateId: { "Fn::ImportValue": !Sub "${NamingSuffix}-LaunchTemplateId" }
       AutoScalingGroupName: { "Fn::ImportValue": !Sub "${NamingSuffix}-AutoScalingGroupName" }
       SourceVersion: "1"

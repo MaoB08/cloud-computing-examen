@@ -22,7 +22,7 @@ Parameters:
     Description: Entorno de GitHub que usa destroy.yml.
   NamingSuffix:
     Type: String
-    Default: Mauricio-Becerra
+    Default: Mauricio-Becerra-Ivan-Amaya
     AllowedPattern: "^[A-Za-z0-9-]+$"
   BucketName:
     Type: String
@@ -52,7 +52,9 @@ Resources:
       Description: Rol que asumen los workflows del repositorio por OIDC.
       MaxSessionDuration: 3600
       # Política de confianza: solo los jobs de este repositorio que usan los entornos protegidos de GitHub.
-      # Cuando un job declara un entorno, el claim "sub" del token es repo:<dueño>/<repo>:environment:<entorno>.
+      # Cuando un job declara un entorno, el claim "sub" es repo:<dueño>/<repo>:environment:<entorno>.
+      # Los repositorios creados desde julio de 2026 usan el formato inmutable, que agrega los ID numéricos:
+      # repo:<dueño>@<id_dueño>/<repo>@<id_repo>:environment:<entorno>. Se aceptan ambos formatos.
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -66,9 +68,12 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              StringLike:
                 token.actions.githubusercontent.com:sub:
                   - !Sub "repo:${GitHubOwner}/${GitHubRepo}:environment:${DeployEnvironment}"
                   - !Sub "repo:${GitHubOwner}/${GitHubRepo}:environment:${DestroyEnvironment}"
+                  - !Sub "repo:${GitHubOwner}@*/${GitHubRepo}@*:environment:${DeployEnvironment}"
+                  - !Sub "repo:${GitHubOwner}@*/${GitHubRepo}@*:environment:${DestroyEnvironment}"
       Policies:
         - PolicyName: DesplegarStacksDelProyecto
           PolicyDocument:
@@ -191,4 +196,4 @@ Outputs:
     Value: !GetAtt GitHubActionsRole.Arn
   TrustedSubjects:
     Description: Identidades de GitHub que pueden asumir el rol
-    Value: !Sub "repo:${GitHubOwner}/${GitHubRepo}:environment:${DeployEnvironment} | repo:${GitHubOwner}/${GitHubRepo}:environment:${DestroyEnvironment}"
+    Value: !Sub "repo:${GitHubOwner}[@id]/${GitHubRepo}[@id]:environment:${DeployEnvironment} | ...:environment:${DestroyEnvironment}"

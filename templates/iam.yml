@@ -1,13 +1,13 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Stack 2 - IAM Security. Política personalizada de mínimo privilegio, rol para las instancias EC2 e
-  Instance Profile. Las instancias solo pueden descargar la aplicación (app/*) y escribir logs (logs/*).
+  Stack 2 - IAM Security. Politica personalizada de minimo privilegio, rol para las instancias EC2 e
+  Instance Profile. Las instancias solo pueden descargar la aplicacion (app/*) y escribir logs (logs/*).
   Responsable: Integrante 1 (Mauricio Becerra).
 
 Parameters:
   NamingSuffix:
     Type: String
-    Default: Mauricio-Becerra
+    Default: Mauricio-Becerra-Ivan-Amaya
     AllowedPattern: "^[A-Za-z0-9-]+$"
     Description: Nombre y apellido usados en los nombres de recursos y en los Exports.
 
