@@ -1,0 +1,116 @@
+# Destrucción completa de la infraestructura en AWS, en orden inverso al despliegue.
+# Controles adicionales frente a deploy.yml:
+# - hay que escribir a mano la frase de confirmación exacta;
+# - usa su propio entorno protegido "aws-destruccion", que exige aprobación del otro integrante;
+# - solo se ejecuta desde main y nunca al mismo tiempo que un despliegue.
+# Responsable: Integrante 2 (Ivan Amaya).
+name: Destroy
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmacion:
+        description: "Para confirmar, escribe exactamente: DESTRUIR-Mauricio-Becerra"
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: infraestructura-aws
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  SUFFIX: Mauricio-Becerra
+  BUCKET: mauricio-becerra-0192198
+
+jobs:
+  destroy:
+    name: Destroy
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: aws-destruccion
+    timeout-minutes: 60
+    steps:
+      - name: Validar confirmación
+        env:
+          CONFIRMACION: ${{ inputs.confirmacion }}
+        run: |
+          if [ "$CONFIRMACION" != "DESTRUIR-$SUFFIX" ]; then
+            echo "Confirmación incorrecta. No se eliminó nada."
+            exit 1
+          fi
+          echo "Confirmación correcta. Ejecutado por: $GITHUB_ACTOR"
+
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Configurar credenciales AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: destroy-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Verificación de recursos
+        run: |
+          echo "Stacks del proyecto que existen antes de destruir:"
+          aws cloudformation describe-stacks \
+            --query "Stacks[?ends_with(StackName,'-$SUFFIX')].[StackName,StackStatus]" \
+            --output table
+
+      - name: Eliminar Automation Stack
+        run: bash scripts/delete-stack.sh "Automation-$SUFFIX"
+
+      - name: Eliminar ALB-ASG Stack
+        run: bash scripts/delete-stack.sh "ALB-ASG-$SUFFIX"
+
+      - name: Eliminar EC2 Stack
+        run: bash scripts/delete-stack.sh "EC2-$SUFFIX"
+
+      - name: Eliminar Security Stack
+        run: bash scripts/delete-stack.sh "SecurityGroups-$SUFFIX"
+
+      - name: Eliminar IAM Stack
+        run: bash scripts/delete-stack.sh "IAM-$SUFFIX"
+
+      - name: Vaciar y eliminar S3 Stack
+        run: |
+          if aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null; then
+            echo "Vaciando s3://$BUCKET (aplicación y logs)"
+            aws s3 rm "s3://$BUCKET" --recursive
+          else
+            echo "El bucket $BUCKET no existe."
+          fi
+          bash scripts/delete-stack.sh "S3-$SUFFIX"
+
+      - name: Eliminar Network Stack
+        run: bash scripts/delete-stack.sh "Network-$SUFFIX"
+
+      - name: Verificar que no queden recursos facturables
+        run: |
+          pendiente=0
+          revisar() {  # descripción y cantidad encontrada
+            if [ "$2" = "0" ]; then echo "| $1 | 0 | OK |"; else echo "| $1 | $2 | REVISAR |"; pendiente=1; fi
+          }
+          stacks=$(aws cloudformation describe-stacks --query "length(Stacks[?ends_with(StackName,'-$SUFFIX')])" --output text)
+          instancias=$(aws ec2 describe-instances --filters "Name=tag:Name,Values=*-$SUFFIX" "Name=instance-state-name,Values=pending,running,stopping,stopped" --query "length(Reservations[].Instances[])" --output text)
+          eips=$(aws ec2 describe-addresses --filters "Name=tag:Name,Values=*-$SUFFIX" --query "length(Addresses)" --output text)
+          albs=$(aws elbv2 describe-load-balancers --query "length(LoadBalancers[?LoadBalancerName=='ALB-$SUFFIX'])" --output text)
+          volumenes=$(aws ec2 describe-volumes --filters "Name=tag:Name,Values=*-$SUFFIX" --query "length(Volumes)" --output text)
+          if aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null; then bucket=1; else bucket=0; fi
+          tabla=$(mktemp)
+          {
+            echo "## Recursos restantes después de destruir"
+            echo "| Recurso | Cantidad | Estado |"; echo "|---|---|---|"
+          } > "$tabla"
+          revisar "Stacks del proyecto" "$stacks" >> "$tabla"
+          revisar "Instancias EC2 (incluye Warm Pool)" "$instancias" >> "$tabla"
+          revisar "Elastic IPs" "$eips" >> "$tabla"
+          revisar "Application Load Balancers" "$albs" >> "$tabla"
+          revisar "Volúmenes EBS" "$volumenes" >> "$tabla"
+          revisar "Bucket S3" "$bucket" >> "$tabla"
+          cat "$tabla" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $pendiente
