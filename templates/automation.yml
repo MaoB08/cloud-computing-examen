@@ -1,0 +1,269 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Stack 6 - Automatización y Escalabilidad Programada. Dos acciones programadas de incremento y dos de
+  reducción sobre el Auto Scaling Group, y una segunda versión del Launch Template con la que se actualiza
+  el ASG (mediante un recurso personalizado con Lambda). Responsable: Integrante 2 (Ivan Amaya).
+
+Parameters:
+  NamingSuffix:
+    Type: String
+    Default: Mauricio-Becerra
+    AllowedPattern: "^[A-Za-z0-9-]+$"
+    Description: Nombre y apellido usados en los nombres de recursos e Imports.
+  AppVersionV2:
+    Type: String
+    Default: v2
+    Description: >-
+      Versión de la aplicación que mostrarán las instancias lanzadas con la nueva versión del Launch Template.
+      Cambiar este valor y volver a desplegar el stack crea otra versión más (v3, v4...).
+  StartInstanceRefresh:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Si es true, reemplaza gradualmente las instancias actuales por instancias de la nueva versión.
+  ScheduleTimeZone:
+    Type: String
+    Default: America/Bogota
+    Description: Zona horaria en la que se interpretan las expresiones cron.
+  ScaleOut1Recurrence:
+    Type: String
+    Default: "0 8 * * *"
+    Description: "Cron (min hora día mes díaSemana) del primer incremento. Ej: 30 15 * * * = 3:30 p. m."
+  ScaleOut1Desired:
+    Type: Number
+    Default: 3
+  ScaleOut2Recurrence:
+    Type: String
+    Default: "0 12 * * *"
+    Description: Cron del segundo incremento.
+  ScaleOut2Desired:
+    Type: Number
+    Default: 4
+  ScaleIn1Recurrence:
+    Type: String
+    Default: "0 18 * * *"
+    Description: Cron de la primera reducción.
+  ScaleIn1Desired:
+    Type: Number
+    Default: 3
+  ScaleIn2Recurrence:
+    Type: String
+    Default: "0 22 * * *"
+    Description: Cron de la segunda reducción (vuelve a la capacidad base).
+  ScaleIn2Desired:
+    Type: Number
+    Default: 2
+
+Resources:
+  # ----------------------------- Acciones programadas ---------------------------------------------
+  ScaleOutAction1:
+    Type: AWS::AutoScaling::ScheduledAction
+    Properties:
+      AutoScalingGroupName: { "Fn::ImportValue": !Sub "${NamingSuffix}-AutoScalingGroupName" }
+      Recurrence: !Ref ScaleOut1Recurrence
+      TimeZone: !Ref ScheduleTimeZone
+      DesiredCapacity: !Ref ScaleOut1Desired
+
+  ScaleOutAction2:
+    Type: AWS::AutoScaling::ScheduledAction
+    Properties:
+      AutoScalingGroupName: { "Fn::ImportValue": !Sub "${NamingSuffix}-AutoScalingGroupName" }
+      Recurrence: !Ref ScaleOut2Recurrence
+      TimeZone: !Ref ScheduleTimeZone
+      DesiredCapacity: !Ref ScaleOut2Desired
+
+  ScaleInAction1:
+    Type: AWS::AutoScaling::ScheduledAction
+    Properties:
+      AutoScalingGroupName: { "Fn::ImportValue": !Sub "${NamingSuffix}-AutoScalingGroupName" }
+      Recurrence: !Ref ScaleIn1Recurrence
+      TimeZone: !Ref ScheduleTimeZone
+      DesiredCapacity: !Ref ScaleIn1Desired
+
+  ScaleInAction2:
+    Type: AWS::AutoScaling::ScheduledAction
+    Properties:
+      AutoScalingGroupName: { "Fn::ImportValue": !Sub "${NamingSuffix}-AutoScalingGroupName" }
+      Recurrence: !Ref ScaleIn2Recurrence
+      TimeZone: !Ref ScheduleTimeZone
+      DesiredCapacity: !Ref ScaleIn2Desired
+
+  # ----------------------- Segunda versión del Launch Template ------------------------------------
+  # CloudFormation no permite que un stack agregue versiones a un Launch Template de otro stack. Este
+  # recurso personalizado llama a la API de EC2 para crear la versión 2 del MISMO template y actualiza el ASG.
+  LaunchTemplateUpdaterLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/LT-Updater-${NamingSuffix}"
+      RetentionInDays: 7
+
+  LaunchTemplateUpdaterRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "Role-Lambda-Automation-${NamingSuffix}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ActualizarLaunchTemplateYASG
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt LaunchTemplateUpdaterLogGroup.Arn
+              - Sid: LeerLaunchTemplates
+                Effect: Allow
+                Action: [ec2:DescribeLaunchTemplates, ec2:DescribeLaunchTemplateVersions]
+                Resource: "*"
+              - Sid: VersionarLaunchTemplate
+                Effect: Allow
+                Action: [ec2:CreateLaunchTemplateVersion, ec2:ModifyLaunchTemplate]
+                Resource: !Sub
+                  - "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:launch-template/${LtId}"
+                  - LtId: { "Fn::ImportValue": !Sub "${NamingSuffix}-LaunchTemplateId" }
+              - Sid: ActualizarASG
+                Effect: Allow
+                Action: [autoscaling:UpdateAutoScalingGroup, autoscaling:StartInstanceRefresh]
+                Resource: !Sub "arn:${AWS::Partition}:autoscaling:${AWS::Region}:${AWS::AccountId}:autoScalingGroup:*:autoScalingGroupName/ASG-${NamingSuffix}"
+              # Para asignar un Launch Template a un ASG, AWS verifica que quien lo hace podría lanzar
+              # instancias con él y pasarles el rol de las instancias.
+              - Sid: UsarLaunchTemplate
+                Effect: Allow
+                Action: [ec2:RunInstances, ec2:CreateTags]
+                Resource: "*"
+              - Sid: PasarRolDeInstancias
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: { "Fn::ImportValue": !Sub "${NamingSuffix}-Ec2RoleArn" }
+
+  LaunchTemplateUpdaterFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: LaunchTemplateUpdaterLogGroup
+    Properties:
+      FunctionName: !Sub "LT-Updater-${NamingSuffix}"
+      Description: Crea una nueva version del Launch Template y actualiza el ASG para usarla.
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 60
+      MemorySize: 128
+      Role: !GetAtt LaunchTemplateUpdaterRole.Arn
+      Code:
+        ZipFile: |
+          import base64, re, json, logging
+          import boto3, cfnresponse
+
+          LOG = logging.getLogger()
+          LOG.setLevel(logging.INFO)
+          ec2 = boto3.client("ec2")
+          asg = boto3.client("autoscaling")
+
+
+          def nueva_version(props):
+              """Crea una versión nueva del mismo Launch Template a partir de la versión base y pone el ASG a usarla."""
+              lt_id = props["LaunchTemplateId"]
+              asg_name = props["AutoScalingGroupName"]
+              app_version = props["AppVersion"]
+              base = str(props.get("SourceVersion", "1"))
+
+              plantilla = ec2.describe_launch_templates(LaunchTemplateIds=[lt_id])["LaunchTemplates"][0]
+              numero = plantilla["LatestVersionNumber"] + 1
+
+              origen = ec2.describe_launch_template_versions(LaunchTemplateId=lt_id, Versions=[base])
+              datos = origen["LaunchTemplateVersions"][0]["LaunchTemplateData"]
+              user_data = base64.b64decode(datos["UserData"]).decode("utf-8")
+              # Solo cambian la versión de la aplicación y el número de versión que muestra la página.
+              user_data = re.sub(r"(?m)^APP_VERSION=.*$", "APP_VERSION=" + app_version, user_data)
+              user_data = re.sub(r"(?m)^LT_VERSION=.*$", "LT_VERSION=" + str(numero), user_data)
+
+              creada = ec2.create_launch_template_version(
+                  LaunchTemplateId=lt_id,
+                  SourceVersion=base,
+                  VersionDescription="v%d - aplicacion %s (automation.yml)" % (numero, app_version),
+                  LaunchTemplateData={"UserData": base64.b64encode(user_data.encode("utf-8")).decode("ascii")},
+              )["LaunchTemplateVersion"]["VersionNumber"]
+
+              # La nueva versión queda como predeterminada: así también se ve así en la consola de AWS.
+              ec2.modify_launch_template(LaunchTemplateId=lt_id, DefaultVersion=str(creada))
+              asg.update_auto_scaling_group(
+                  AutoScalingGroupName=asg_name,
+                  LaunchTemplate={"LaunchTemplateId": lt_id, "Version": str(creada)},
+              )
+              LOG.info("ASG %s actualizado a la versión %s", asg_name, creada)
+
+              # El instance refresh reemplaza gradualmente las instancias para que se lancen con la nueva versión.
+              refresh = "no iniciado"
+              if str(props.get("StartInstanceRefresh", "true")).lower() == "true":
+                  try:
+                      refresh = asg.start_instance_refresh(
+                          AutoScalingGroupName=asg_name,
+                          Strategy="Rolling",
+                          Preferences={"MinHealthyPercentage": 50, "InstanceWarmup": 120, "SkipMatching": True},
+                      )["InstanceRefreshId"]
+                  except Exception as error:  # por ejemplo, si ya hay un refresh en curso
+                      LOG.warning("No se pudo iniciar el instance refresh: %s", error)
+                      refresh = "no iniciado: %s" % error
+              return creada, refresh
+
+
+          def handler(event, context):
+              LOG.info(json.dumps({k: v for k, v in event.items() if k != "ResponseURL"}))
+              props = event.get("ResourceProperties", {})
+              fisico = event.get("PhysicalResourceId", "lt-version-pendiente")
+              try:
+                  if event["RequestType"] in ("Create", "Update"):
+                      version, refresh = nueva_version(props)
+                      fisico = "%s:v%s" % (props["LaunchTemplateId"], version)
+                      cfnresponse.send(event, context, cfnresponse.SUCCESS,
+                                       {"VersionNumber": str(version), "InstanceRefreshId": refresh}, fisico)
+                  else:
+                      # Al borrar no se toca nada: el Launch Template y sus versiones se eliminan con el stack ALB-ASG.
+                      cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, fisico)
+              except Exception as error:
+                  LOG.exception("Error")
+                  cfnresponse.send(event, context, cfnresponse.FAILED, {}, fisico, reason=str(error)[:250])
+
+  LaunchTemplateVersion2:
+    Type: Custom::LaunchTemplateVersion
+    Properties:
+      ServiceToken: !GetAtt LaunchTemplateUpdaterFunction.Arn
+      LaunchTemplateId: { "Fn::ImportValue": !Sub "${NamingSuffix}-LaunchTemplateId" }
+      AutoScalingGroupName: { "Fn::ImportValue": !Sub "${NamingSuffix}-AutoScalingGroupName" }
+      SourceVersion: "1"
+      AppVersion: !Ref AppVersionV2
+      StartInstanceRefresh: !Ref StartInstanceRefresh
+
+Outputs:
+  LaunchTemplateNewVersion:
+    Description: Versión del Launch Template creada por este stack y usada ahora por el ASG
+    Value: !GetAtt LaunchTemplateVersion2.VersionNumber
+  InstanceRefreshId:
+    Description: ID del instance refresh que reemplaza las instancias por la nueva versión
+    Value: !GetAtt LaunchTemplateVersion2.InstanceRefreshId
+  AppVersionV2:
+    Description: Versión de la aplicación que muestran las instancias nuevas
+    Value: !Ref AppVersionV2
+  ScaleOutSchedule:
+    Description: Incrementos programados (cron | capacidad deseada)
+    Value: !Sub "${ScaleOut1Recurrence} -> ${ScaleOut1Desired} | ${ScaleOut2Recurrence} -> ${ScaleOut2Desired} (${ScheduleTimeZone})"
+  ScaleInSchedule:
+    Description: Reducciones programadas (cron | capacidad deseada)
+    Value: !Sub "${ScaleIn1Recurrence} -> ${ScaleIn1Desired} | ${ScaleIn2Recurrence} -> ${ScaleIn2Desired} (${ScheduleTimeZone})"
+  ScaleOutAction1Name:
+    Description: Nombre de la acción programada de incremento 1
+    Value: !Ref ScaleOutAction1
+  ScaleOutAction2Name:
+    Description: Nombre de la acción programada de incremento 2
+    Value: !Ref ScaleOutAction2
+  ScaleInAction1Name:
+    Description: Nombre de la acción programada de reducción 1
+    Value: !Ref ScaleInAction1
+  ScaleInAction2Name:
+    Description: Nombre de la acción programada de reducción 2
+    Value: !Ref ScaleInAction2

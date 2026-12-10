@@ -1,0 +1,237 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Stack 4 - EC2 Estática. Instancia Amazon Linux 2023 con Elastic IP que, mediante UserData, instala Apache,
+  descarga desde S3 el ZIP de la aplicación, la publica, genera status.html e instance.json y sube los logs
+  de despliegue y depuración a S3. Responsable: Integrante 2 (Ivan Amaya).
+
+Parameters:
+  NamingSuffix:
+    Type: String
+    Default: Mauricio-Becerra
+    AllowedPattern: "^[A-Za-z0-9-]+$"
+    Description: Nombre y apellido usados en los nombres de recursos e Imports.
+  InstanceType:
+    Type: String
+    Default: t3.micro
+    AllowedValues: [t3.micro, t3.small]
+    Description: Tipos x86 elegibles en el plan gratuito.
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: AMI más reciente de Amazon Linux 2023, resuelta por AWS en el momento del despliegue.
+  AppVersion:
+    Type: String
+    Default: v1
+    Description: Etiqueta de versión que la aplicación muestra en pantalla.
+
+Resources:
+  StaticInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref InstanceType
+      SubnetId: { "Fn::ImportValue": !Sub "${NamingSuffix}-PublicSubnet1Id" }
+      SecurityGroupIds:
+        - { "Fn::ImportValue": !Sub "${NamingSuffix}-Ec2SecurityGroupId" }
+      IamInstanceProfile: { "Fn::ImportValue": !Sub "${NamingSuffix}-InstanceProfileName" }
+      # Solo IMDSv2 (requiere token), recomendado por seguridad.
+      MetadataOptions:
+        HttpTokens: required
+        HttpEndpoint: enabled
+      Tags:
+        - { Key: Name, Value: !Sub "EC2-${NamingSuffix}" }
+      UserData:
+        Fn::Base64:
+          Fn::Sub:
+            - |
+              #!/bin/bash
+              # UserData: instala el script de despliegue como servicio de systemd para que se ejecute en cada arranque.
+              cat > /etc/app-deploy.env <<'ENV'
+              BUCKET=${BucketName}
+              REGION=${AWS::Region}
+              ROLE="EC2 estática"
+              ROLE_SLUG=ec2-estatica
+              APP_VERSION=${AppVersion}
+              LT_VERSION=
+              ENV
+
+              cat > /usr/local/bin/app-deploy.sh <<'SCRIPT'
+              #!/bin/bash
+              # Despliega la aplicación web desde S3. Lo ejecuta systemd en CADA arranque, por eso es idempotente:
+              #  - si una instancia del Warm Pool se detuvo a mitad de la configuración, termina en el siguiente arranque;
+              #  - al salir del Warm Pool vuelve a descargar la versión vigente de la aplicación.
+              # Si algo falla, elimina status.html: el health check del ALB falla y el ASG reemplaza la instancia.
+              set -uo pipefail
+              . /etc/app-deploy.env
+              PROJECT="CloudComputing Electiva S.A."
+              WEB=/var/www/html
+              TS=$(date -u +%Y%m%dT%H%M%SZ)
+              mkdir -p /var/log/app-deploy
+              DEPLOY_LOG=/var/log/app-deploy/deploy-$TS.log
+              DEBUG_LOG=/var/log/app-deploy/debug-$TS.log
+              exec >>"$DEBUG_LOG" 2>&1
+
+              log() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) [$1] $2" | tee -a "$DEPLOY_LOG"; }
+
+              # Metadatos con IMDSv2. El token no se registra en el log de depuración (set -x se activa después).
+              TOKEN=$(curl -sf -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600")
+              imds() { curl -sf -H "X-aws-ec2-metadata-token: $TOKEN" "http://169.254.169.254/latest/meta-data/$1"; }
+              INSTANCE_ID=$(imds instance-id || echo desconocido)
+              AZ=$(imds placement/availability-zone || echo desconocida)
+              INSTANCE_TYPE=$(imds instance-type || echo "")
+              PRIVATE_IP=$(imds local-ipv4 || echo "")
+              PUBLIC_IP=""
+              if [ "$ROLE_SLUG" = "ec2-estatica" ]; then
+                # La Elastic IP se asocia unos segundos después del arranque; se espera hasta 2 minutos.
+                for intento in $(seq 1 24); do
+                  PUBLIC_IP=$(imds public-ipv4 || true)
+                  [ -n "$PUBLIC_IP" ] && break
+                  sleep 5
+                done
+              fi
+              PUBLIC_IP_TXT=$PUBLIC_IP
+              [ -z "$PUBLIC_IP_TXT" ] && PUBLIC_IP_TXT="sin IP publica"
+              DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+              LOG_KEY="$ROLE_SLUG-$INSTANCE_ID-$TS.log"
+              set -x
+
+              subir_logs() {
+                aws s3 cp "$DEPLOY_LOG" "s3://$BUCKET/logs/deploy/$LOG_KEY" --region "$REGION" --only-show-errors
+                aws s3 cp "$DEBUG_LOG" "s3://$BUCKET/logs/debug/$LOG_KEY" --region "$REGION" --only-show-errors
+              }
+
+              fallar() {
+                log ERROR "$1"
+                rm -f "$WEB/status.html"
+                subir_logs
+                exit 1
+              }
+
+              log INFO "Inicio del despliegue | servidor=$ROLE | instancia=$INSTANCE_ID | zona=$AZ | ip_privada=$PRIVATE_IP | ip_publica=$PUBLIC_IP_TXT | version=$APP_VERSION"
+
+              if ! rpm -q httpd >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then
+                log INFO "Instalando Apache (httpd) y unzip con dnf"
+                dnf install -y httpd unzip || fallar "No se pudo instalar Apache o unzip"
+              fi
+              systemctl enable --now httpd || fallar "No se pudo iniciar Apache"
+              log INFO "Apache activo"
+
+              log INFO "Descargando s3://$BUCKET/app/app.zip"
+              descargado=no
+              for intento in $(seq 1 10); do
+                if aws s3 cp "s3://$BUCKET/app/app.zip" /tmp/app.zip --region "$REGION" --only-show-errors; then
+                  descargado=si
+                  break
+                fi
+                log WARN "Intento $intento de descarga fallido; nuevo intento en 15 s"
+                sleep 15
+              done
+              [ "$descargado" = si ] || fallar "No se pudo descargar app.zip desde S3"
+              unzip -o -q /tmp/app.zip -d "$WEB" || fallar "No se pudo descomprimir app.zip"
+              log INFO "Aplicacion descomprimida en $WEB"
+
+              cat > "$WEB/instance.json" <<JSON
+              {
+                "project": "$PROJECT",
+                "role": "$ROLE",
+                "instance_id": "$INSTANCE_ID",
+                "instance_type": "$INSTANCE_TYPE",
+                "availability_zone": "$AZ",
+                "region": "$REGION",
+                "private_ip": "$PRIVATE_IP",
+                "public_ip": "$PUBLIC_IP",
+                "deployed_at": "$DEPLOYED_AT",
+                "app_version": "$APP_VERSION",
+                "launch_template_version": "$LT_VERSION"
+              }
+              JSON
+
+              cat > "$WEB/status.html" <<HTML
+              <!DOCTYPE html>
+              <html lang="es">
+              <head><meta charset="UTF-8"><title>Estado del servidor</title></head>
+              <body>
+              <h1>Estado: OK</h1>
+              <ul>
+              <li>Servidor: $ROLE</li>
+              <li>Instance ID: $INSTANCE_ID</li>
+              <li>Zona de disponibilidad: $AZ</li>
+              <li>IP privada: $PRIVATE_IP</li>
+              <li>IP publica: $PUBLIC_IP_TXT</li>
+              <li>Version de la aplicacion: $APP_VERSION</li>
+              <li>Version del Launch Template: $LT_VERSION</li>
+              <li>Fecha del despliegue (UTC): $DEPLOYED_AT</li>
+              </ul>
+              </body>
+              </html>
+              HTML
+              chown -R apache:apache "$WEB" 2>/dev/null || true
+
+              CODIGO=$(curl -s -o /dev/null -w "%{http_code}" http://localhost/status.html)
+              log INFO "Verificacion local de /status.html: HTTP $CODIGO"
+              [ "$CODIGO" = "200" ] || fallar "Apache no responde /status.html"
+
+              echo "----- Diagnostico -----"
+              uname -a
+              df -h /
+              systemctl status httpd --no-pager
+              ls -la "$WEB"
+
+              log INFO "Despliegue finalizado correctamente | instancia=$INSTANCE_ID | zona=$AZ | ip_privada=$PRIVATE_IP | ip_publica=$PUBLIC_IP_TXT"
+              subir_logs
+              SCRIPT
+              chmod 755 /usr/local/bin/app-deploy.sh
+
+              cat > /etc/systemd/system/app-deploy.service <<'UNIT'
+              [Unit]
+              Description=Despliegue de la aplicacion web desde S3
+              After=network-online.target
+              Wants=network-online.target
+
+              [Service]
+              Type=oneshot
+              ExecStart=/usr/local/bin/app-deploy.sh
+              TimeoutStartSec=900
+
+              [Install]
+              WantedBy=multi-user.target
+              UNIT
+              systemctl daemon-reload
+              systemctl enable --now app-deploy.service
+            - BucketName: { "Fn::ImportValue": !Sub "${NamingSuffix}-BucketName" }
+
+  # IP pública estática. Mientras está asociada a una instancia en ejecución se cobra como IPv4 pública en uso.
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - { Key: Name, Value: !Sub "EIP-${NamingSuffix}" }
+
+  ElasticIpAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt ElasticIp.AllocationId
+      InstanceId: !Ref StaticInstance
+
+Outputs:
+  InstanceId:
+    Description: ID de la EC2 estática
+    Value: !Ref StaticInstance
+    Export: { Name: !Sub "${NamingSuffix}-StaticInstanceId" }
+  ElasticIp:
+    Description: Elastic IP asociada a la instancia
+    Value: !Ref ElasticIp
+    Export: { Name: !Sub "${NamingSuffix}-ElasticIp" }
+  AvailabilityZone:
+    Description: Zona de disponibilidad de la instancia
+    Value: !GetAtt StaticInstance.AvailabilityZone
+  PrivateIp:
+    Description: IP privada de la instancia
+    Value: !GetAtt StaticInstance.PrivateIp
+  WebsiteUrl:
+    Description: URL del sitio publicado en la EC2 estática
+    Value: !Sub "http://${ElasticIp}/"
+  StatusUrl:
+    Description: URL de la página de estado
+    Value: !Sub "http://${ElasticIp}/status.html"
