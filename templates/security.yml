@@ -17,11 +17,13 @@ Parameters:
     Description: Rango que puede acceder por HTTP a la EC2 estática y al ALB.
 
 Resources:
+  # Los nombres de Security Group no pueden empezar por "sg-" (AWS no distingue mayúsculas), por eso
+  # se usa el prefijo "SecurityGroups-" de la nomenclatura de la rúbrica.
   # --- EC2 estática: sitio web público por HTTP. No se abre SSH. ---
   Ec2SecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupName: !Sub "SG-EC2-${NamingSuffix}"
+      GroupName: !Sub "SecurityGroups-EC2-${NamingSuffix}"
       GroupDescription: EC2 estatica - HTTP publico, salida HTTPS para S3 y repositorios
       VpcId: { "Fn::ImportValue": !Sub "${NamingSuffix}-VpcId" }
       SecurityGroupIngress:
@@ -37,13 +39,13 @@ Resources:
           ToPort: 443
           CidrIp: 0.0.0.0/0
       Tags:
-        - { Key: Name, Value: !Sub "SG-EC2-${NamingSuffix}" }
+        - { Key: Name, Value: !Sub "SecurityGroups-EC2-${NamingSuffix}" }
 
   # --- Application Load Balancer: recibe HTTP desde internet. ---
   AlbSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupName: !Sub "SG-ALB-${NamingSuffix}"
+      GroupName: !Sub "SecurityGroups-ALB-${NamingSuffix}"
       GroupDescription: Application Load Balancer - HTTP publico
       VpcId: { "Fn::ImportValue": !Sub "${NamingSuffix}-VpcId" }
       SecurityGroupIngress:
@@ -61,13 +63,13 @@ Resources:
           ToPort: 80
           CidrIp: { "Fn::ImportValue": !Sub "${NamingSuffix}-VpcCidr" }
       Tags:
-        - { Key: Name, Value: !Sub "SG-ALB-${NamingSuffix}" }
+        - { Key: Name, Value: !Sub "SecurityGroups-ALB-${NamingSuffix}" }
 
   # --- Instancias del Auto Scaling Group: solo aceptan HTTP desde el ALB. ---
   AsgSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupName: !Sub "SG-ASG-${NamingSuffix}"
+      GroupName: !Sub "SecurityGroups-ASG-${NamingSuffix}"
       GroupDescription: Instancias del ASG - HTTP solo desde el ALB
       VpcId: { "Fn::ImportValue": !Sub "${NamingSuffix}-VpcId" }
       SecurityGroupIngress:
@@ -83,7 +85,7 @@ Resources:
           ToPort: 443
           CidrIp: 0.0.0.0/0
       Tags:
-        - { Key: Name, Value: !Sub "SG-ASG-${NamingSuffix}" }
+        - { Key: Name, Value: !Sub "SecurityGroups-ASG-${NamingSuffix}" }
 
 Outputs:
   Ec2SecurityGroupId:
