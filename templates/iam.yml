@@ -1,0 +1,83 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Stack 2 - IAM Security. Política personalizada de mínimo privilegio, rol para las instancias EC2 e
+  Instance Profile. Las instancias solo pueden descargar la aplicación (app/*) y escribir logs (logs/*).
+  Responsable: Integrante 1 (Mauricio Becerra).
+
+Parameters:
+  NamingSuffix:
+    Type: String
+    Default: Mauricio-Becerra
+    AllowedPattern: "^[A-Za-z0-9-]+$"
+    Description: Nombre y apellido usados en los nombres de recursos y en los Exports.
+
+Resources:
+  # Política administrada por el cliente (personalizada). Solo dos acciones, cada una acotada a su prefijo.
+  S3AccessPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "Policy-S3-EC2-${NamingSuffix}"
+      Description: Permite descargar la aplicación desde app/ y subir logs a logs/ del bucket del proyecto.
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DescargarAplicacion
+            Effect: Allow
+            Action: s3:GetObject
+            Resource:
+              - !Sub
+                - "${BucketArn}/app/*"
+                - BucketArn: { "Fn::ImportValue": !Sub "${NamingSuffix}-BucketArn" }
+          - Sid: AlmacenarLogs
+            Effect: Allow
+            Action: s3:PutObject
+            Resource:
+              - !Sub
+                - "${BucketArn}/logs/*"
+                - BucketArn: { "Fn::ImportValue": !Sub "${NamingSuffix}-BucketArn" }
+
+  Ec2Role:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "Role-EC2-${NamingSuffix}"
+      Description: Rol que asumen la EC2 estática y las instancias del Auto Scaling Group.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref S3AccessPolicy
+      Tags:
+        - { Key: Name, Value: !Sub "Role-EC2-${NamingSuffix}" }
+
+  Ec2InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub "InstanceProfile-EC2-${NamingSuffix}"
+      Roles:
+        - !Ref Ec2Role
+
+Outputs:
+  PolicyArn:
+    Description: ARN de la política IAM personalizada
+    Value: !Ref S3AccessPolicy
+    Export: { Name: !Sub "${NamingSuffix}-S3AccessPolicyArn" }
+  RoleName:
+    Description: Nombre del rol IAM de las instancias
+    Value: !Ref Ec2Role
+    Export: { Name: !Sub "${NamingSuffix}-Ec2RoleName" }
+  RoleArn:
+    Description: ARN del rol IAM de las instancias
+    Value: !GetAtt Ec2Role.Arn
+    Export: { Name: !Sub "${NamingSuffix}-Ec2RoleArn" }
+  InstanceProfileName:
+    Description: Nombre del Instance Profile (lo usan ec2.yml y el Launch Template)
+    Value: !Ref Ec2InstanceProfile
+    Export: { Name: !Sub "${NamingSuffix}-InstanceProfileName" }
+  InstanceProfileArn:
+    Description: ARN del Instance Profile
+    Value: !GetAtt Ec2InstanceProfile.Arn
+    Export: { Name: !Sub "${NamingSuffix}-InstanceProfileArn" }
