@@ -8,7 +8,7 @@ Parameters:
   GitHubOwner:
     Type: String
     Default: MaoB08
-    Description: Usuario u organización dueña del repositorio.
+    Description: Usuario u organizacion duena del repositorio.
   GitHubRepo:
     Type: String
     Default: cloud-computing-examen

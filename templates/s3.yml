@@ -13,12 +13,12 @@ Parameters:
     Type: String
     Default: mauricio-becerra-0192198
     AllowedPattern: "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$"
-    Description: Nombre del bucket del proyecto (minúsculas, único en todo S3). Debe ser igual en network.yml y s3.yml.
+    Description: Nombre del bucket del proyecto (minusculas, unico en todo S3). Debe ser igual en network.yml y s3.yml.
   LogRetentionDays:
     Type: Number
     Default: 30
     MinValue: 1
-    Description: Días que se conservan los logs antes de borrarse automáticamente (evita acumular costos).
+    Description: Dias que se conservan los logs antes de borrarse automaticamente (evita acumular costos).
 
 Resources:
   ProjectBucket:
@@ -76,19 +76,19 @@ Outputs:
     Value: !Ref ProjectBucket
     Export: { Name: !Sub "${NamingSuffix}-BucketName" }
   BucketArn:
-    Description: ARN del bucket (lo usa la política IAM)
+    Description: ARN del bucket (lo usa la politica IAM)
     Value: !GetAtt ProjectBucket.Arn
     Export: { Name: !Sub "${NamingSuffix}-BucketArn" }
   AppPrefix:
-    Description: Prefijo donde se guarda el ZIP de la aplicación
+    Description: Prefijo donde se guarda el ZIP de la aplicacion
     Value: app/
   DeployLogsPrefix:
     Description: Prefijo de los logs del proceso de despliegue
     Value: logs/deploy/
   DebugLogsPrefix:
-    Description: Prefijo de los logs de depuración
+    Description: Prefijo de los logs de depuracion
     Value: logs/debug/
   AppZipS3Uri:
-    Description: Ubicación esperada del ZIP de la aplicación
+    Description: Ubicacion esperada del ZIP de la aplicacion
     Value: !Sub "s3://${ProjectBucket}/app/app.zip"
     Export: { Name: !Sub "${NamingSuffix}-AppZipS3Uri" }

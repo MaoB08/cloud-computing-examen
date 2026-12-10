@@ -17,7 +17,7 @@ Resources:
     Type: AWS::IAM::ManagedPolicy
     Properties:
       ManagedPolicyName: !Sub "Policy-S3-EC2-${NamingSuffix}"
-      Description: Permite descargar la aplicación desde app/ y subir logs a logs/ del bucket del proyecto.
+      Description: Permite descargar la aplicacion desde app/ y subir logs a logs/ del bucket del proyecto.
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -40,7 +40,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: !Sub "Role-EC2-${NamingSuffix}"
-      Description: Rol que asumen la EC2 estática y las instancias del Auto Scaling Group.
+      Description: Rol que asumen la EC2 estatica y las instancias del Auto Scaling Group.
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -62,7 +62,7 @@ Resources:
 
 Outputs:
   PolicyArn:
-    Description: ARN de la política IAM personalizada
+    Description: ARN de la politica IAM personalizada
     Value: !Ref S3AccessPolicy
     Export: { Name: !Sub "${NamingSuffix}-S3AccessPolicyArn" }
   RoleName:

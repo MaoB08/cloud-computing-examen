@@ -14,7 +14,7 @@ Parameters:
     Type: String
     Default: mauricio-becerra-0192198
     AllowedPattern: "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$"
-    Description: Nombre del bucket del proyecto (minúsculas, único en todo S3). Debe ser igual en network.yml y s3.yml.
+    Description: Nombre del bucket del proyecto (minusculas, unico en todo S3). Debe ser igual en network.yml y s3.yml.
   VpcCidr:
     Type: String
     Default: 10.0.0.0/16
@@ -181,11 +181,11 @@ Outputs:
     Value: !GetAtt Vpc.CidrBlock
     Export: { Name: !Sub "${NamingSuffix}-VpcCidr" }
   PublicSubnet1Id:
-    Description: Subred pública A (EC2 estática y ALB)
+    Description: Subred publica A (EC2 estatica y ALB)
     Value: !Ref PublicSubnet1
     Export: { Name: !Sub "${NamingSuffix}-PublicSubnet1Id" }
   PublicSubnet2Id:
-    Description: Subred pública B (ALB)
+    Description: Subred publica B (ALB)
     Value: !Ref PublicSubnet2
     Export: { Name: !Sub "${NamingSuffix}-PublicSubnet2Id" }
   PrivateSubnet1Id:
